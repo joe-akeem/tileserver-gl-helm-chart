@@ -131,4 +131,4 @@ CI (`.github/workflows/ci.yaml`) lints, validates the manifests with kubeconform
 
 ## License
 
-The chart is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)). tileserver-gl itself has its own license.
+The chart is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)). tileserver-gl itself is licensed under the BSD 2-Clause License (see its [LICENSE.md](https://github.com/maptiler/tileserver-gl/blob/master/LICENSE.md)); the chart only references its container image.
