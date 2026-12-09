@@ -1,0 +1,186 @@
+{{- $configMap := include "tileserver-gl.configMapName" . -}}
+{{- $dataSource := or .Values.data.existingClaim .Values.data.nfs.server .Values.data.hostPath -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tileserver-gl.fullname" . }}
+  labels:
+    {{- include "tileserver-gl.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- with .Values.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "tileserver-gl.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- if or .Values.config.inline .Values.styles .Values.podAnnotations }}
+      annotations:
+        {{- if and .Values.config.inline (not .Values.config.existingConfigMap) }}
+        checksum/config: {{ .Values.config.inline | toJson | sha256sum }}
+        {{- end }}
+        {{- if .Values.styles }}
+        checksum/styles: {{ .Values.styles | toJson | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      labels:
+        {{- include "tileserver-gl.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tileserver-gl.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: tileserver-gl
+          image: {{ include "tileserver-gl.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          args:
+            {{- if $configMap }}
+            - --config
+            - /config/config.json
+            {{- end }}
+            {{- with .Values.tileserver.publicUrl }}
+            - --public_url
+            - {{ . | quote }}
+            {{- end }}
+            {{- if .Values.tileserver.verbose }}
+            - --verbose
+            {{- end }}
+            {{- range .Values.tileserver.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            {{- with .Values.tileserver.allowedHosts }}
+            - name: TILESERVER_GL_ALLOWED_HOSTS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # Xvfb and the renderer need a writable /tmp while the root filesystem stays read-only.
+            - name: tmp
+              mountPath: /tmp
+            # Shader cache of the renderer.
+            - name: cache
+              mountPath: /home/node/.cache
+            {{- if $configMap }}
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- end }}
+            {{- if .Values.styles }}
+            - name: styles
+              mountPath: {{ .Values.stylesMountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if $dataSource }}
+            - name: data
+              mountPath: {{ .Values.data.mountPath }}
+              readOnly: {{ .Values.data.readOnly }}
+              {{- with .Values.data.subPath }}
+              subPath: {{ . }}
+              {{- end }}
+            {{- end }}
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+        {{- if $configMap }}
+        - name: config
+          configMap:
+            name: {{ $configMap }}
+        {{- end }}
+        {{- if .Values.styles }}
+        - name: styles
+          configMap:
+            name: {{ include "tileserver-gl.fullname" . }}-styles
+        {{- end }}
+        {{- if .Values.data.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.data.existingClaim }}
+            readOnly: {{ .Values.data.readOnly }}
+        {{- else if .Values.data.nfs.server }}
+        - name: data
+          nfs:
+            server: {{ .Values.data.nfs.server }}
+            path: {{ required "data.nfs.path is required when data.nfs.server is set" .Values.data.nfs.path }}
+            readOnly: {{ .Values.data.readOnly }}
+        {{- else if .Values.data.hostPath }}
+        - name: data
+          hostPath:
+            path: {{ .Values.data.hostPath }}
+            type: Directory
+        {{- end }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

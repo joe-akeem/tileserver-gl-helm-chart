@@ -1,0 +1,29 @@
+{{- if and .Values.config.inline (not .Values.config.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tileserver-gl.fullname" . }}-config
+  labels:
+    {{- include "tileserver-gl.labels" . | nindent 4 }}
+data:
+  config.json: |
+    {{- .Values.config.inline | toPrettyJson | nindent 4 }}
+{{- end }}
+{{- if .Values.styles }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tileserver-gl.fullname" . }}-styles
+  labels:
+    {{- include "tileserver-gl.labels" . | nindent 4 }}
+data:
+  {{- range $file, $content := .Values.styles }}
+  {{ $file }}: |
+    {{- if kindIs "string" $content }}
+    {{- $content | nindent 4 }}
+    {{- else }}
+    {{- $content | toPrettyJson | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

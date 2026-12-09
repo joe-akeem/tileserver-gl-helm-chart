@@ -1,0 +1,13 @@
+# Values for the kind smoke test (see .github/workflows/ci.yaml).
+# The sample MBTiles file is copied to /tmp/tiles on the kind node first.
+data:
+  hostPath: /tmp/tiles
+tileserver:
+  extraArgs: ["--file", "/data/zurich_switzerland.mbtiles"]
+  allowedHosts: ["localhost"]
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 1Gi

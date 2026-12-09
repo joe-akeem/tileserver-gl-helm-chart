@@ -1,0 +1,25 @@
+tileserver-gl {{ .Chart.AppVersion }} has been installed as "{{ include "tileserver-gl.fullname" . }}".
+
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+Open http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else if .Values.httpRoute.enabled }}
+Routed through the Gateway API HTTPRoute for: {{ join ", " .Values.httpRoute.hostnames }}
+{{- else }}
+Reach it locally with:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "tileserver-gl.fullname" . }} 8080:{{ .Values.service.port }}
+and open http://localhost:8080
+{{- end }}
+{{- if not (or .Values.tileserver.publicUrl .Values.tileserver.allowedHosts) }}
+
+WARNING: neither tileserver.publicUrl nor tileserver.allowedHosts is set. URLs in
+responses are built from request headers (Host header poisoning). Set one of them
+for anything reachable from outside the cluster.
+{{- end }}
+{{- if not (or .Values.data.existingClaim .Values.data.nfs.server .Values.data.hostPath .Values.volumes) }}
+
+NOTE: no tile data source is configured (data.existingClaim / data.nfs / data.hostPath / volumes).
+{{- end }}

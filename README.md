@@ -1,214 +1,134 @@
-# tileserver-gl
+# tileserver-gl Helm chart
 
-A Helm chart for deploying [tileserver-gl](https://github.com/maptiler/tileserver-gl) to Kubernetes.
+A Helm chart for [tileserver-gl](https://github.com/maptiler/tileserver-gl): vector tiles from MBTiles/PMTiles, raster tiles rendered from MapLibre GL styles, TileJSON, WMTS and static maps.
 
-This README describes how to install and use the chart in its current state. It focuses on the most common scenarios, explains the defaults, and shows how to provide your own MBTiles data.
+- Hardened by default: non-root (uid 999), read-only root filesystem, no capabilities, seccomp `RuntimeDefault`, no service account token
+- Tile data is mounted **read-only** from an existing PVC, an NFS export or a node path
+- `config.json` and style files are declared in values (rendered to ConfigMaps) or come from your own ConfigMap
+- Optional Ingress, Gateway API `HTTPRoute`, HPA, PodDisruptionBudget
+- `helm test` hook, CI that installs the chart in kind and renders a raster tile
+- Published as an OCI artifact, no Helm repository needed
 
-## Prerequisites
-- Kubernetes cluster (v1.23+ recommended)
-- Helm v3
-- A way to provide MBTiles to tileserver-gl (see "Providing map data (MBTiles)")
+| Chart | tileserver-gl | Kubernetes |
+|---|---|---|
+| 1.0.0 | v5.7.0 | >= 1.27 |
 
-## What this chart does (current state)
-- Deploys a single tileserver-gl `Deployment` with a `Service`
-- Exposes port 8080 inside the cluster (`ClusterIP` by default)
-- Optional `Ingress` (disabled by default)
-- Optional `Gateway API` `HTTPRoute` (disabled by default)
-- Optional `HorizontalPodAutoscaler` (disabled by default)
-- Allows passing arbitrary container `args` to tileserver-gl
-- Allows attaching custom `volumes`/`volumeMounts` so you can provide data
+## Install
 
-Note: The default `args` reference a sample file `zurich_switzerland.mbtiles`, which is not bundled in the image. You must provide your own MBTiles file and update the args accordingly.
-
-## Quick start (local directory install)
-If you have this repository locally, you can install the chart directly from the directory.
-
-- Create a namespace (optional):
-  - `kubectl create namespace maps`
-- Install with default values:
-  - `helm install my-tiles ./ -n maps`
-- Port-forward to test locally:
-  - `kubectl -n maps port-forward svc/my-tiles-tileserver-gl 8080:8080`
-  - Open http://localhost:8080
-
-The server will serve tiles from the Zurich area per default. To make it serve the desired tiles, you need to provide MBTiles (see below) and set the correct `args`.
-
-## Providing map data (MBTiles)
-The chart does not ship data. To use your own `.mbtiles` file mount a PersistentVolume (PVC):
-
-- Create a PVC that contains or is attached to storage with your `.mbtiles` file.
-- Reference it using `values.volumes` and mount it with `values.volumeMounts`.
-
-Example snippet for PVC:
-
-```
-volumes:
-  - name: tiles
-    persistentVolumeClaim:
-      claimName: my-tiles-pvc
-
-volumeMounts:
-  - name: tiles
-    mountPath: /data
-
-args:
-  - "--file"
-  - "/data/planet.mbtiles"
+```sh
+helm install tiles oci://ghcr.io/joe-akeem/charts/tileserver-gl --version 1.0.0 \
+  --set tileserver.extraArgs='{--file,/data/tiles.mbtiles}' \
+  --set data.existingClaim=my-tiles-pvc
+kubectl port-forward svc/tiles-tileserver-gl 8080:8080
 ```
 
-## Common configuration
-You can configure these values in `values.yaml` or via `--set` flags.
+Without any config, tileserver-gl creates a basic preview style for the given `--file`. Open http://localhost:8080.
 
-- Global
-  - `enabled`: default `true`. When set to `false`, the chart renders no Kubernetes resources (Deployment, Service, ServiceAccount, Ingress, HTTPRoute, HPA, and test hooks are all disabled). Useful for conditionally including this chart as a dependency. Example: `--set enabled=false`.
-- Replicas
-  - `replicaCount`: default `1`
-- Image
-  - `image.repository`: default `maptiler/tileserver-gl`
-  - `image.tag`: defaults to chart `appVersion` if empty
-  - `image.pullPolicy`: default `IfNotPresent`
-- Service
-  - `service.type`: default `ClusterIP`
-  - `service.port`: default `8080`
-- Ingress (disabled by default)
-  - `ingress.enabled`: `true` to enable
-  - `ingress.className`, `ingress.annotations`
-  - `ingress.hosts[0].host`, `ingress.hosts[0].paths[*].{path,pathType}`
-  - `ingress.tls` for TLS secrets and hosts
-- Gateway API HTTPRoute (disabled by default)
-  - `httpRoute.enabled`: `true` to enable
-  - `httpRoute.parentRefs`, `httpRoute.hostnames`, `httpRoute.rules`
-- Probes
-  - `livenessProbe` / `readinessProbe` default to GET `/` on port named `http`
-- Autoscaling (HPA)
-  - `autoscaling.enabled`: `false` by default
-  - `autoscaling.minReplicas`, `.maxReplicas`, `.targetCPUUtilizationPercentage`
-- Scheduling
-  - `nodeSelector`, `tolerations`, `affinity`
-- Pod metadata
-  - `podAnnotations`, `podLabels`
-- ServiceAccount
-  - `serviceAccount.create`, `serviceAccount.name`, `serviceAccount.annotations`, `serviceAccount.automount`
-- Container arguments
-  - `args`: passed directly to tileserver-gl
-- Volumes
-  - `volumes` and `volumeMounts`: add your data volumes here
+## Providing tile data
 
-## Examples
+The chart ships no data. Mount it with **one** of the following (read-only unless `data.readOnly: false`):
 
-### A. Minimal working example (PVC with MBTiles, ClusterIP + port-forward)
-Create a PVC named `my-tiles-pvc` that contains `zurich.mbtiles` at the root of the mounted volume, then use:
-
-```
-replicaCount: 1
-
-volumes:
-  - name: tiles
-    persistentVolumeClaim:
-      claimName: my-tiles-pvc
-
-volumeMounts:
-  - name: tiles
-    mountPath: /data
-
-args:
-  - "--file"
-  - "/data/zurich.mbtiles"
+```yaml
+data:
+  mountPath: /data
+  existingClaim: my-tiles-pvc        # a PersistentVolumeClaim
+  # nfs: {server: 10.0.0.1, path: /export/tiles}   # an NFS export, no PV needed
+  # hostPath: /tmp/tiles                          # for kind/minikube tests
+  # subPath: maps                                 # optional sub-directory
 ```
 
-Install:
-- `helm install my-tiles charts/tileserver-gl-helm-chart -n maps`
-- `kubectl -n maps port-forward svc/my-tiles-tileserver-gl 8080:8080`
-- Open http://localhost:8080
+Anything else (secrets, additional PVCs, init containers that download files) goes through `volumes`, `volumeMounts` and `initContainers`.
 
-### B. Expose via Ingress
+## Configuration and styles
+
+```yaml
+config:
+  inline:                      # rendered to config.json, mounted at /config/config.json
+    options:
+      paths: {root: "", styles: /styles, mbtiles: /data}
+    styles:
+      mymap: {style: mymap.json}
+    data:
+      tiles: {mbtiles: tiles.mbtiles}
+
+styles:                        # mounted at /styles (stylesMountPath)
+  mymap.json: {version: 8, name: mymap, sources: {}, layers: []}
 ```
+
+Large or generated configs can come from an existing ConfigMap with a `config.json` key (`config.existingConfigMap`). Pods restart automatically when inline config or styles change. A ConfigMap is limited to about 1 MiB in total; for more styles use `volumes`/`volumeMounts`.
+
+## Running behind a proxy (important)
+
+tileserver-gl builds URLs in TileJSON and style responses from request headers unless it is told otherwise (Host header poisoning). For anything reachable from outside, set one or both:
+
+```yaml
+tileserver:
+  publicUrl: https://tiles.example.com/
+  allowedHosts: [tiles.example.com]
+```
+
+## Exposing the service
+
+```yaml
 ingress:
   enabled: true
-  className: nginx
+  className: traefik
   hosts:
     - host: tiles.example.com
-      paths:
-        - path: /
-          pathType: Prefix
+      paths: [{path: /, pathType: Prefix}]
   tls:
     - secretName: tiles-tls
       hosts: [tiles.example.com]
 ```
-Ensure your Ingress controller is installed and DNS/TLS are set up.
 
-### C. Expose via Gateway API HTTPRoute
-Requires Gateway API CRDs and a controller.
-```
+or, with the Gateway API:
+
+```yaml
 httpRoute:
   enabled: true
-  parentRefs:
-    - name: gateway
-      sectionName: http
-  hostnames:
-    - tiles.example.com
-  rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /
+  parentRefs: [{name: gateway, sectionName: https}]
+  hostnames: [tiles.example.com]
 ```
 
-## Upgrade, uninstall, and diff
-- Upgrade with new values: `helm upgrade my-tiles charts/tileserver-gl-helm-chart -n maps -f charts/tileserver-gl-helm-chart/values.yaml`
-- See pending changes: `helm diff upgrade my-tiles charts/tileserver-gl-helm-chart -n maps -f charts/tileserver-gl-helm-chart/values.yaml` (requires helm-diff plugin)
-- Uninstall: `helm uninstall my-tiles -n maps`
+## Main values
 
-## Tips and troubleshooting
-- 404 or empty index: ensure your MBTiles path in `args` matches a file that exists inside the container
-- Check logs: `kubectl -n <ns> logs deploy/<release>-tileserver-gl`
-- Probe failures: verify the container serves on `/` and port `8080`, or adjust probes in values
-- Ingress returns 404 from controller: verify host and path rules, and that Service name/port match
+| Value | Default | Description |
+|---|---|---|
+| `image.repository` / `tag` / `digest` | `maptiler/tileserver-gl` / appVersion / `""` | A digest overrides the tag; pin one in production |
+| `tileserver.publicUrl`, `allowedHosts`, `verbose`, `extraArgs` | `""`, `[]`, `false`, `[]` | tileserver-gl options (`--public_url`, `TILESERVER_GL_ALLOWED_HOSTS`, ...) |
+| `config.inline`, `config.existingConfigMap` | `{}`, `""` | `config.json` |
+| `styles`, `stylesMountPath` | `{}`, `/styles` | Style files |
+| `data.*` | read-only, `/data` | Tile data source |
+| `resources` | 100m / 512Mi, memory limit 2Gi | Raster rendering needs memory; adjust to your styles |
+| `replicaCount`, `autoscaling.*`, `podDisruptionBudget.*` | 1, off, off | Scaling (the server is stateless, `readOnly` data can be shared by all replicas on NFS/RWX) |
+| `podSecurityContext`, `securityContext` | hardened | See `values.yaml` |
 
-## Chart and app versions
-- Chart version: see `Chart.yaml: version`
-- App (image) version: defaults to `Chart.yaml: appVersion` if `image.tag` is empty
-- 
-## Releasing this chart to GitHub Pages (to use as a dependency)
-This repo includes a GitHub Actions workflow that packages the chart and publishes an `index.yaml` to the `gh-pages` branch, so the chart can be consumed via a Helm repo URL.
+See [`charts/tileserver-gl/values.yaml`](charts/tileserver-gl/values.yaml) for all values.
 
-One-time repo setup:
-- Ensure your default branch is `main` or `master` (the workflow is triggered on push to those branches by default).
-- In GitHub repo Settings → Pages, set:
-  - Source: Deploy from a branch
-  - Branch: `gh-pages` / `/` (root)
-  - Save. GitHub will then serve your chart repo at: `https://<github-username>.github.io/<repo-name>`
-- Optionally create an empty `gh-pages` branch once (the workflow will create/update it if it doesn't exist, but pre-creating avoids an initial race).
+## Upgrading from 0.x
 
-How releases are created:
-- Bump the chart version in `Chart.yaml` (e.g., from `0.1.0` to `0.1.1`).
-- Commit and push to `main`/`master` (the workflow runs on push). The action will:
-  - Package the chart from `charts/` (standard layout)
-  - Create a GitHub Release named after the chart version (if new)
-  - Update `gh-pages` with packaged `.tgz` and the `index.yaml`
+Chart 1.0.0 is a rewrite:
+- The chart directory and name are now `charts/tileserver-gl`; templates use the `tileserver-gl.*` helpers.
+- The `enabled` flag is gone (use your own conditional in a parent chart/Application).
+- `args` is now `tileserver.extraArgs`; `--config` is added automatically when a config is set.
+- The default image tag is `v5.7.0` (was `v4.5.1`). Check the tileserver-gl changelog for the 4.x to 5.x changes. The maplibre-gl-js 6 viewer needs WebGL2 in the browser.
+- The root filesystem is read-only and the container runs as uid 999; files on data volumes must be readable by that user.
+- Releases are published as OCI artifacts instead of a GitHub Pages repository.
 
-Alternatively, you can switch the workflow to trigger only on tags (see commented `tags: 'v*'` in the workflow) if you prefer tagging to cut releases.
+## Development
 
-Consume the chart as a dependency (from another chart):
-1) Add the repo URL (replace placeholders):
-```
-helm repo add tileserver-gl https://joe-akeem.github.io/tileserver-gl-helm-chart
-helm repo update
-```
-2) In your umbrella chart's `Chart.yaml`:
-```
-dependencies:
-  - name: tileserver-gl
-    version: "~0.1.1"
-    repository: "https://joe-akeem.github.io/tileserver-gl-helm-chart"
-```
-3) Then run:
-```
-helm dependency update
+```sh
+helm lint charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
+helm template t charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
 ```
 
-Notes:
-- The workflow file lives at `.github/workflows/release-helm-chart.yaml` and uses `helm/chart-releaser-action` to manage releases and the `gh-pages` index.
-- By default, it runs on every push to `main`/`master` and only publishes when it detects a new chart version not yet released.
-- If you use a custom domain for Pages, set `charts_repo_url` in `.cr.yaml` accordingly and update URLs above.
+CI (`.github/workflows/ci.yaml`) lints, validates the manifests with kubeconform and installs the chart in a kind cluster with a small sample tileset, including `helm test` and a rendered PNG tile. To try it locally, copy a `.mbtiles` file to `/tmp/tiles` on a kind node and install with `ci/kind-values.yaml`.
 
+### Releasing
+
+1. Bump `version` (and `appVersion` when upgrading tileserver-gl) in `charts/tileserver-gl/Chart.yaml` and merge.
+2. Tag the commit `v<version>` and push the tag. The `Release` workflow checks that the tag matches the chart version and pushes `oci://ghcr.io/<owner>/charts/tileserver-gl`.
+
+## License
+
+The chart is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)). tileserver-gl itself has its own license.

@@ -1,0 +1,174 @@
+# Default values for the tileserver-gl chart.
+
+replicaCount: 1
+
+image:
+  repository: maptiler/tileserver-gl
+  # Defaults to the chart appVersion. Prefer pinning a digest in production.
+  tag: ""
+  # If set, takes precedence over the tag (e.g. "sha256:...").
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# --- tileserver-gl options -------------------------------------------------
+tileserver:
+  # Public base URL (--public_url). Set this when the server runs behind a proxy,
+  # otherwise URLs in TileJSON/style responses are derived from request headers.
+  publicUrl: ""
+  # Allowed Host / X-Forwarded-Host values (env TILESERVER_GL_ALLOWED_HOSTS).
+  # Protects against Host header poisoning; recommended for anything public.
+  allowedHosts: []
+  verbose: false
+  # Extra container arguments, e.g. ["--file", "/data/planet.mbtiles"] when no config is used.
+  extraArgs: []
+
+# --- Configuration ---------------------------------------------------------
+# tileserver-gl config.json. Either give the content inline (rendered to a ConfigMap)
+# or reference an existing ConfigMap with a `config.json` key. When one of them is
+# set, the server is started with `--config /config/config.json`. Without any config
+# use `tileserver.extraArgs` (e.g. `--file`) and tileserver-gl creates a basic one.
+config:
+  inline: {}
+  existingConfigMap: ""
+
+# Style JSON files, name -> content (object or string). Mounted at `stylesMountPath`,
+# so reference them from config.json as `"style": "<name>"` with `options.paths.styles`
+# set to that directory. A ConfigMap is limited to about 1 MiB in total.
+styles: {}
+stylesMountPath: /styles
+
+# --- Tile data -------------------------------------------------------------
+# Mounted at `mountPath` (read-only by default). Configure at most one source.
+data:
+  mountPath: /data
+  readOnly: true
+  subPath: ""
+  # Use an existing PersistentVolumeClaim ...
+  existingClaim: ""
+  # ... or mount an NFS export directly ...
+  nfs:
+    server: ""
+    path: ""
+  # ... or a directory on the node (for kind/minikube tests).
+  hostPath: ""
+
+# Escape hatches: additional volumes, mounts, init containers and environment.
+volumes: []
+volumeMounts: []
+initContainers: []
+extraEnv: []
+
+# --- Kubernetes plumbing ---------------------------------------------------
+serviceAccount:
+  create: true
+  # The server does not talk to the Kubernetes API.
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+
+# The image runs as user "node" (uid/gid 999).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 999
+  runAsGroup: 999
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: tiles.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: tiles-tls
+  #    hosts:
+  #      - tiles.example.com
+
+# Gateway API HTTPRoute (requires the Gateway API CRDs and a controller).
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs:
+    - name: gateway
+      sectionName: http
+  hostnames:
+    - tiles.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+# Raster rendering (styles as PNG/JPEG) needs memory; size this for your styles and traffic.
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+# tileserver-gl exposes /health.
+startupProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 30
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 30
+  timeoutSeconds: 5
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+
+strategy: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+# Image used by `helm test` (pin a tag or digest).
+test:
+  image: busybox:1.37.0
