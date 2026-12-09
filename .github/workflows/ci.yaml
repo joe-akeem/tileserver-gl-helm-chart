@@ -22,7 +22,7 @@ jobs:
     name: lint (helm ${{ matrix.helm }})
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           version: ${{ matrix.helm }}
       - name: helm lint
@@ -53,7 +53,7 @@ jobs:
     needs: lint
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           version: v4.1.4
       - uses: helm/kind-action@v1
