@@ -146,13 +146,13 @@ Chart 1.0.0 is a rewrite:
 ## Development
 
 ```sh
-helm plugin install https://github.com/helm-unittest/helm-unittest   # Helm 4: add --verify=false
+helm plugin install https://github.com/helm-unittest/helm-unittest --verify=false   # needs Helm 4
 helm unittest charts/tileserver-gl
 helm lint charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
 helm template t charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
 ```
 
-CI (`.github/workflows/ci.yaml`) runs the unit tests, lints, validates the manifests with kubeconform (including Gateway API and Prometheus Operator CRDs) and installs the chart in a kind cluster with a small sample tileset: plain `--file` start, `config.json` with styles and a rendered PNG tile, existing PVC and ConfigMap with metrics, plus `helm test`. The NFS volume source, Ingress and HTTPRoute are covered by unit tests and schema validation only, not by a live install. To try it locally, copy a `.mbtiles` file to `/tmp/tiles` on a kind node and install with `ci/kind-values.yaml`.
+CI (`.github/workflows/ci.yaml`) lints and renders on Helm 3 and Helm 4, runs the unit tests (Helm 4),  validates the manifests with kubeconform (including Gateway API and Prometheus Operator CRDs) and installs the chart in a kind cluster with a small sample tileset: plain `--file` start, `config.json` with styles and a rendered PNG tile, existing PVC and ConfigMap with metrics, plus `helm test`. The NFS volume source, Ingress and HTTPRoute are covered by unit tests and schema validation only, not by a live install. To try it locally, copy a `.mbtiles` file to `/tmp/tiles` on a kind node and install with `ci/kind-values.yaml`.
 
 ### Releasing
 
