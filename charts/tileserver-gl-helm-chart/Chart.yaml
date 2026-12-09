@@ -1,9 +1,0 @@
-apiVersion: v2
-name: tileserver-gl
-description: A Helm chart for tileserver-gl
-
-type: application
-
-version: 0.2.0
-
-appVersion: "v4.5.1"

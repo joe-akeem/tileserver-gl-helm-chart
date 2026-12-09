@@ -1,0 +1,50 @@
+# Exercises config.inline + styles (rendered raster tiles need the renderer/Xvfb to work
+# with a read-only root filesystem).
+data:
+  hostPath: /tmp/tiles
+tileserver:
+  allowedHosts: ["localhost"]
+config:
+  inline:
+    options:
+      paths:
+        root: ""
+        styles: /styles
+        mbtiles: /data
+    styles:
+      basic:
+        style: basic.json
+    data:
+      zurich:
+        mbtiles: zurich_switzerland.mbtiles
+styles:
+  basic.json:
+    version: 8
+    name: basic
+    sources:
+      osm:
+        type: vector
+        url: mbtiles://{zurich}
+    layers:
+      - id: background
+        type: background
+        paint:
+          background-color: "#f4f1ea"
+      - id: water
+        type: fill
+        source: osm
+        source-layer: water
+        paint:
+          fill-color: "#7aaaff"
+      - id: roads
+        type: line
+        source: osm
+        source-layer: transportation
+        paint:
+          line-color: "#333333"
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 1Gi

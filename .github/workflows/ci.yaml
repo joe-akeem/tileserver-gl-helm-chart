@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CHART: charts/tileserver-gl
+  # Sample vector tiles (Zurich, ~35 MB) from the tileserver-gl project
+  SAMPLE_URL: https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/zurich_switzerland.mbtiles
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: helm lint
+        run: |
+          helm lint $CHART
+          helm lint $CHART -f $CHART/ci/kind-values.yaml
+          helm lint $CHART -f $CHART/ci/config-values.yaml
+          helm lint $CHART -f $CHART/ci/full-values.yaml
+      - name: Render all value sets
+        run: |
+          helm template t $CHART > /dev/null
+          helm template t $CHART -f $CHART/ci/full-values.yaml > rendered.yaml
+      - name: Validate manifests (kubeconform)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary -ignore-missing-schemas rendered.yaml
+
+  kind:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - name: Provide sample tiles on the kind node
+        run: |
+          curl -sSL -o zurich_switzerland.mbtiles "$SAMPLE_URL"
+          docker exec ci-control-plane mkdir -p /tmp/tiles
+          tar -cf - zurich_switzerland.mbtiles | docker exec -i ci-control-plane tar -C /tmp/tiles -xf -
+      - name: Install with plain --file arguments
+        run: |
+          helm upgrade --install t $CHART -n smoke --create-namespace \
+            -f $CHART/ci/kind-values.yaml --wait --timeout 5m
+          helm test t -n smoke
+      - name: Install with config.json and styles, render a raster tile
+        run: |
+          helm upgrade --install t $CHART -n smoke \
+            -f $CHART/ci/config-values.yaml --wait --timeout 5m
+          kubectl -n smoke port-forward svc/t-tileserver-gl 8080:8080 &
+          sleep 3
+          curl -sf -o tile.png http://localhost:8080/styles/basic/12/2143/1436.png
+          test "$(head -c 4 tile.png | tail -c 3)" = "PNG"
+          curl -sf -o /dev/null http://localhost:8080/data/zurich/12/2143/1436.pbf
+      - name: Debug output
+        if: failure()
+        run: |
+          kubectl -n smoke get all
+          kubectl -n smoke describe pods
+          kubectl -n smoke logs deploy/t-tileserver-gl --tail=100
