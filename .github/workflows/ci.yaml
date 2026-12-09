@@ -27,14 +27,21 @@ jobs:
           helm lint $CHART -f $CHART/ci/kind-values.yaml
           helm lint $CHART -f $CHART/ci/config-values.yaml
           helm lint $CHART -f $CHART/ci/full-values.yaml
+      - name: Unit tests (helm-unittest)
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0 --verify=false
+          helm unittest $CHART
       - name: Render all value sets
         run: |
           helm template t $CHART > /dev/null
           helm template t $CHART -f $CHART/ci/full-values.yaml > rendered.yaml
-      - name: Validate manifests (kubeconform)
+      - name: Validate manifests (kubeconform, including Gateway API and Prometheus Operator CRDs)
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
-          ./kubeconform -strict -summary -ignore-missing-schemas rendered.yaml
+          ./kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            rendered.yaml
 
   kind:
     runs-on: ubuntu-latest
@@ -66,6 +73,49 @@ jobs:
           curl -sf -o tile.png http://localhost:8080/styles/basic/12/2143/1436.png
           test "$(head -c 4 tile.png | tail -c 3)" = "PNG"
           curl -sf -o /dev/null http://localhost:8080/data/zurich/12/2143/1436.pbf
+      - name: Install with an existing PVC and ConfigMap, metrics enabled
+        run: |
+          kubectl apply -n smoke -f - <<'EOF'
+          apiVersion: v1
+          kind: PersistentVolume
+          metadata:
+            name: smoke-tiles
+          spec:
+            capacity: {storage: 1Gi}
+            accessModes: [ReadOnlyMany]
+            persistentVolumeReclaimPolicy: Retain
+            storageClassName: ""
+            hostPath: {path: /tmp/tiles, type: Directory}
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: tiles
+          spec:
+            accessModes: [ReadOnlyMany]
+            storageClassName: ""
+            volumeName: smoke-tiles
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: my-config
+          data:
+            config.json: |
+              {"options": {"paths": {"root": "", "mbtiles": "/data"}},
+               "data": {"zurich": {"mbtiles": "zurich_switzerland.mbtiles"}}}
+          EOF
+          helm upgrade --install t $CHART -n smoke \
+            -f $CHART/ci/kind-values.yaml \
+            --set tileserver.extraArgs=null \
+            --set data.hostPath=null --set data.existingClaim=tiles \
+            --set config.existingConfigMap=my-config \
+            --set metrics.enabled=true --wait --timeout 5m
+          kubectl -n smoke port-forward svc/t-tileserver-gl 8080:8080 9090:9090 &
+          sleep 4
+          curl -sf -o /dev/null http://localhost:8080/data/zurich/12/2143/1436.pbf
+          curl -sf http://localhost:9090/metrics | grep -q '^tileserver_http_requests_total'
       - name: Debug output
         if: failure()
         run: |

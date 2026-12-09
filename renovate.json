@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "tileserver-gl appVersion in Chart.yaml",
+      "fileMatch": ["^charts/tileserver-gl/Chart\\.yaml$"],
+      "matchStrings": ["appVersion: \"(?<currentValue>v[0-9.]+)\""],
+      "depNameTemplate": "maptiler/tileserver-gl",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "helm test image in values.yaml",
+      "fileMatch": ["^charts/tileserver-gl/values\\.yaml$"],
+      "matchStrings": ["image: (?<depName>busybox):(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["maptiler/tileserver-gl"],
+      "versioning": "semver",
+      "commitMessageTopic": "tileserver-gl appVersion"
+    }
+  ]
+}

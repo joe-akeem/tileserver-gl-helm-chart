@@ -153,6 +153,24 @@ readinessProbe:
 
 strategy: {}
 
+# Prometheus metrics (tileserver-gl >= 5.7.0, opt-in). Served on a separate port, not through
+# the Ingress/HTTPRoute.
+metrics:
+  enabled: false
+  port: 9090
+  serviceMonitor:
+    # Requires the Prometheus Operator CRDs.
+    enabled: false
+    interval: 30s
+    labels: {}
+
+# Restrict ingress traffic to the pod. Each list contains NetworkPolicyPeer entries
+# (podSelector / namespaceSelector / ipBlock); an empty list allows every source.
+networkPolicy:
+  enabled: false
+  allowFrom: []        # may reach the HTTP port
+  metricsFrom: []      # may reach the metrics port (only used when metrics.enabled)
+
 autoscaling:
   enabled: false
   minReplicas: 1

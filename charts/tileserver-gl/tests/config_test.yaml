@@ -1,0 +1,49 @@
+suite: config and styles
+templates:
+  - templates/configmap.yaml
+tests:
+  - it: renders nothing without config or styles
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders config.json and styles ConfigMaps
+    release:
+      name: tiles
+    set:
+      config.inline:
+        options: {paths: {styles: /styles}}
+      styles:
+        basic.json: {version: 8, name: basic}
+        raw.json: '{"version": 8}'
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: tiles-tileserver-gl-config
+        documentIndex: 0
+      - matchRegex:
+          path: data["config.json"]
+          pattern: '"styles": "/styles"'
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: tiles-tileserver-gl-styles
+        documentIndex: 1
+      - matchRegex:
+          path: data["basic.json"]
+          pattern: '"name": "basic"'
+        documentIndex: 1
+      - equal:
+          path: data["raw.json"]
+          value: |
+            {"version": 8}
+        documentIndex: 1
+
+  - it: does not render a ConfigMap when an existing one is referenced
+    set:
+      config.existingConfigMap: mine
+    asserts:
+      - hasDocuments:
+          count: 0

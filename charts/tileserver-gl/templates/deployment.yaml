@@ -82,6 +82,12 @@ spec:
             - name: TILESERVER_GL_ALLOWED_HOSTS
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: TILESERVER_GL_METRICS
+              value: "true"
+            - name: METRICS_PORT
+              value: {{ .Values.metrics.port | quote }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -89,6 +95,11 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
           {{- with .Values.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}

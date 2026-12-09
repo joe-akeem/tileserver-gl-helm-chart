@@ -27,3 +27,11 @@ autoscaling:
   targetMemoryUtilizationPercentage: 80
 podDisruptionBudget:
   enabled: true
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+networkPolicy:
+  enabled: true
+  allowFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}

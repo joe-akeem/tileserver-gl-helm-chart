@@ -2,7 +2,7 @@ apiVersion: v2
 name: tileserver-gl
 description: Serves vector and raster map tiles from MBTiles/PMTiles with tileserver-gl (MapLibre GL styles, WMTS, static maps).
 type: application
-version: 1.0.0
+version: 1.1.0
 # Upstream release of maptiler/tileserver-gl; the image tag defaults to this value.
 appVersion: "v5.7.0"
 kubeVersion: ">=1.27.0-0"
