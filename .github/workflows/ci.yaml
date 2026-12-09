@@ -65,7 +65,7 @@ jobs:
           sleep 3
           curl -sf -o tile.png http://localhost:8080/styles/basic/12/2143/1436.png
           test "$(head -c 4 tile.png | tail -c 3)" = "PNG"
-          curl -sf -o /dev/null http://localhost:8080/data/v3/12/2143/1436.pbf
+          curl -sf -o /dev/null http://localhost:8080/data/zurich/12/2143/1436.pbf
       - name: Debug output
         if: failure()
         run: |
