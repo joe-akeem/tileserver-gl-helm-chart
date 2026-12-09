@@ -86,7 +86,7 @@ spec:
             - name: TILESERVER_GL_METRICS
               value: "true"
             - name: METRICS_PORT
-              value: {{ .Values.metrics.port | quote }}
+              value: {{ .Values.metrics.internalPort | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
@@ -95,11 +95,6 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
-            {{- if .Values.metrics.enabled }}
-            - name: metrics
-              containerPort: {{ .Values.metrics.port }}
-              protocol: TCP
-            {{- end }}
           {{- with .Values.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}
@@ -144,6 +139,35 @@ spec:
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+        {{- if .Values.metrics.enabled }}
+        # tileserver-gl binds its metrics endpoint to 127.0.0.1 only. This sidecar (same image, so no
+        # extra dependency) forwards the pod-visible metrics port to it.
+        - name: metrics-proxy
+          image: {{ include "tileserver-gl.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command:
+            - node
+            - -e
+            - |
+              const net = require("net");
+              net.createServer((c) => {
+                const u = net.connect({{ .Values.metrics.internalPort }}, "127.0.0.1");
+                c.pipe(u); u.pipe(c);
+                c.on("error", () => u.destroy()); u.on("error", () => c.destroy());
+              }).listen({{ .Values.metrics.port }}, "0.0.0.0");
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+          {{- with .Values.metrics.proxy.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}

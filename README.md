@@ -62,7 +62,7 @@ Large or generated configs can come from an existing ConfigMap with a `config.js
 
 ```yaml
 metrics:
-  enabled: true            # starts tileserver-gl with --metrics on port 9090 (not exposed via Ingress/HTTPRoute)
+  enabled: true            # --metrics, scrapable on port 9090 (not exposed via Ingress/HTTPRoute)
   serviceMonitor:
     enabled: true          # needs the Prometheus Operator CRDs
 
@@ -73,6 +73,8 @@ networkPolicy:
   metricsFrom:             # who may reach the metrics port
     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
 ```
+
+tileserver-gl itself serves metrics on `127.0.0.1` only (`metrics.internalPort`, default 19090). With `metrics.enabled` the chart adds a small `metrics-proxy` sidecar (same image, a few lines of Node, resources via `metrics.proxy.resources`) that forwards `metrics.port` to it. Remove it once upstream offers a bind address.
 
 ## Running behind a proxy (important)
 

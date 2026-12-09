@@ -118,11 +118,14 @@ jobs:
             --set data.hostPath=null --set data.existingClaim=tiles \
             --set config.existingConfigMap=my-config \
             --set metrics.enabled=true --wait --timeout 5m
-          kubectl -n smoke port-forward svc/t-tileserver-gl 8080:8080 9090:9090 &
+          kubectl -n smoke port-forward svc/t-tileserver-gl 8080:8080 &
           trap 'kill $!' EXIT
           sleep 4
           curl -sf -o /dev/null http://localhost:8080/data/zurich/12/2143/1436.pbf
-          curl -sf http://localhost:9090/metrics | grep -q '^tileserver_http_requests_total'
+          # scrape through the Service from another pod (a port-forward would reach 127.0.0.1 inside the pod and hide a loopback-only endpoint)
+          kubectl -n smoke run scrape --restart=Never --image=busybox:1.37.0 --command -- \
+            sh -c 'wget -qO- http://t-tileserver-gl:9090/metrics | grep -q "^tileserver_http_requests_total" && echo scraped'
+          kubectl -n smoke wait --for=jsonpath='{.status.phase}'=Succeeded pod/scrape --timeout=60s
       - name: Debug output
         if: failure()
         run: |

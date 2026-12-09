@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Fix: metrics were unreachable (tileserver-gl binds the metrics endpoint to 127.0.0.1, so the Service and `ServiceMonitor` hit a closed port). With `metrics.enabled` a `metrics-proxy` sidecar now forwards `metrics.port` to `metrics.internalPort`. New values: `metrics.internalPort`, `metrics.proxy.resources`.
+- CI scrapes the metrics through the Service from another pod instead of a port-forward.
+
 ## 1.1.0
 
 - Optional Prometheus metrics (`metrics.*`, `ServiceMonitor`) for tileserver-gl >= 5.7.0
