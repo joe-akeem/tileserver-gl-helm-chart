@@ -1,0 +1,110 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: is hardened by default
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 999
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: uses the appVersion as image tag
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: maptiler/tileserver-gl:v5.7.0
+
+  - it: lets a digest win over the tag
+    set:
+      image.tag: v1.2.3
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: maptiler/tileserver-gl@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  - it: passes publicUrl, verbose and extra arguments
+    set:
+      tileserver.publicUrl: https://tiles.example.com/
+      tileserver.verbose: true
+      tileserver.extraArgs: ["--file", "/data/a.mbtiles"]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--public_url", "https://tiles.example.com/", "--verbose", "--file", "/data/a.mbtiles"]
+
+  - it: sets allowed hosts as environment variable
+    set:
+      tileserver.allowedHosts: [a.example.com, b.example.com]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TILESERVER_GL_ALLOWED_HOSTS
+            value: "a.example.com,b.example.com"
+
+  - it: starts with --config when a config is set
+    set:
+      config.inline:
+        options: {paths: {root: ""}}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--config", "/config/config.json"]
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: uses an existing ConfigMap without rendering one
+    set:
+      config.existingConfigMap: my-config
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: my-config
+
+  - it: enables metrics on a separate port
+    set:
+      metrics.enabled: true
+      metrics.port: 9191
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TILESERVER_GL_METRICS
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_PORT
+            value: "9191"
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics
+            containerPort: 9191
+            protocol: TCP
+
+  - it: omits replicas when autoscaling is enabled
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas

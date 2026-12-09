@@ -1,0 +1,102 @@
+suite: routing and scaling
+templates:
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+  - templates/hpa.yaml
+  - templates/pdb.yaml
+  - templates/networkpolicy.yaml
+  - templates/servicemonitor.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders an ingress
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: traefik
+      ingress.hosts:
+        - host: tiles.example.com
+          paths: [{path: /, pathType: Prefix}]
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: traefik
+      - equal:
+          path: spec.rules[0].host
+          value: tiles.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 8080
+
+  - it: renders an HTTPRoute pointing at the service
+    template: templates/httproute.yaml
+    release:
+      name: tiles
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: tiles-tileserver-gl
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /
+
+  - it: renders an HPA
+    template: templates/hpa.yaml
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetMemoryUtilizationPercentage: 70
+    asserts:
+      - lengthEqual:
+          path: spec.metrics
+          count: 2
+
+  - it: renders a PDB
+    template: templates/pdb.yaml
+    set:
+      podDisruptionBudget.enabled: true
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 1
+
+  - it: restricts ingress traffic with a network policy
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.allowFrom:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: traefik
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+
+  - it: adds a metrics rule to the network policy
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.enabled: true
+      metrics.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+
+  - it: renders a ServiceMonitor only when both flags are set
+    template: templates/servicemonitor.yaml
+    set:
+      metrics.enabled: true
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - equal:
+          path: spec.endpoints[0].port
+          value: metrics

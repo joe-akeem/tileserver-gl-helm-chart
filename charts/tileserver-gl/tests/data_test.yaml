@@ -1,0 +1,84 @@
+suite: data volumes
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: mounts no data volume by default
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: tmp
+              emptyDir: {}
+            - name: cache
+              emptyDir: {}
+
+  - it: mounts an existing claim read-only
+    set:
+      data.existingClaim: tiles-pvc
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: tiles-pvc
+              readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /data
+            readOnly: true
+
+  - it: mounts NFS directly
+    set:
+      data.nfs.server: 10.0.0.1
+      data.nfs.path: /export/tiles
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            nfs:
+              server: 10.0.0.1
+              path: /export/tiles
+              readOnly: true
+
+  - it: requires an NFS path
+    set:
+      data.nfs.server: 10.0.0.1
+    asserts:
+      - failedTemplate:
+          errorMessage: data.nfs.path is required when data.nfs.server is set
+
+  - it: supports hostPath and a sub path
+    set:
+      data.hostPath: /tmp/tiles
+      data.subPath: maps
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            hostPath:
+              path: /tmp/tiles
+              type: Directory
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /data
+            readOnly: true
+            subPath: maps
+
+  - it: can be made writable explicitly
+    set:
+      data.existingClaim: tiles-pvc
+      data.readOnly: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /data
+            readOnly: false
