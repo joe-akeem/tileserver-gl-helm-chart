@@ -146,7 +146,7 @@ Chart 1.0.0 is a rewrite:
 ## Development
 
 ```sh
-helm plugin install https://github.com/helm-unittest/helm-unittest --verify=false
+helm plugin install https://github.com/helm-unittest/helm-unittest   # Helm 4: add --verify=false
 helm unittest charts/tileserver-gl
 helm lint charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
 helm template t charts/tileserver-gl -f charts/tileserver-gl/ci/full-values.yaml
