@@ -154,10 +154,16 @@ readinessProbe:
 strategy: {}
 
 # Prometheus metrics (tileserver-gl >= 5.7.0, opt-in). Served on a separate port, not through
-# the Ingress/HTTPRoute.
+# the Ingress/HTTPRoute. tileserver-gl only listens on 127.0.0.1 for metrics, so a small sidecar
+# (`metrics-proxy`, same image) exposes `port` and forwards to `internalPort` inside the pod.
 metrics:
   enabled: false
   port: 9090
+  internalPort: 19090
+  proxy:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 64Mi}
   serviceMonitor:
     # Requires the Prometheus Operator CRDs.
     enabled: false

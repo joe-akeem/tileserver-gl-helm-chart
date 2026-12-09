@@ -94,13 +94,25 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: METRICS_PORT
-            value: "9191"
+            value: "19090"
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: metrics-proxy
       - contains:
-          path: spec.template.spec.containers[0].ports
+          path: spec.template.spec.containers[1].ports
           content:
             name: metrics
             containerPort: 9191
             protocol: TCP
+      - matchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: 'connect\(19090, "127.0.0.1"\)[\s\S]*listen\(9191, "0.0.0.0"\)'
+
+  - it: has no metrics sidecar by default
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
 
   - it: omits replicas when autoscaling is enabled
     set:
